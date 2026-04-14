@@ -1,0 +1,2099 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>Patch Hunter Lab — LLM Vulnerability Finding Simulator</title>
+  <style>
+    :root{
+      --bg:#0a0e17;
+      --panel:rgba(255,255,255,.06);
+      --panel2:rgba(255,255,255,.035);
+      --stroke:rgba(255,255,255,.10);
+      --stroke2:rgba(255,255,255,.14);
+      --txt:#eaf0ff;
+      --muted:rgba(234,240,255,.72);
+      --faint:rgba(234,240,255,.46);
+
+      --a:#7c5cff; /* violet */
+      --b:#19d3ff; /* cyan */
+      --c:#ff4fd8; /* magenta */
+      --d:#34ff8b; /* neon green */
+      --warn:#ffb020;
+      --bad:#ff4c6a;
+
+      --shadow: 0 20px 60px rgba(0,0,0,.45);
+      --shadow2: 0 12px 28px rgba(0,0,0,.35);
+      --r: 22px;
+      --r2: 16px;
+
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+
+    *{ box-sizing:border-box; }
+    html,body{ height:100%; }
+    body{
+      margin:0;
+      font-family: var(--sans);
+      background: radial-gradient(1200px 800px at 10% 15%, rgba(124,92,255,.22), transparent 55%),
+                  radial-gradient(900px 700px at 90% 25%, rgba(25,211,255,.18), transparent 52%),
+                  radial-gradient(1100px 800px at 65% 90%, rgba(255,79,216,.12), transparent 58%),
+                  radial-gradient(1200px 900px at 20% 90%, rgba(52,255,139,.10), transparent 60%),
+                  var(--bg);
+      color: var(--txt);
+      overflow-x:hidden;
+    }
+
+    a{ color: inherit; text-decoration:none; }
+    button, input, select, textarea{ font: inherit; }
+
+    .bg-grid{
+      position:fixed; inset:0; pointer-events:none; opacity:.28;
+      background-image:
+        linear-gradient(rgba(255,255,255,.08) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,.08) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(700px 500px at 40% 15%, black, transparent 70%);
+      filter: blur(.2px);
+    }
+
+    .noise{
+      position:fixed; inset:0; pointer-events:none; opacity:.06;
+      background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/></filter><rect width="160" height="160" filter="url(%23n)" opacity=".55"/></svg>');
+      mix-blend-mode: overlay;
+    }
+
+    .wrap{ max-width: 1200px; margin: 0 auto; padding: 26px 18px 80px; }
+
+    header{
+      display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+      padding: 10px 4px 18px;
+    }
+
+    .brand{
+      display:flex; gap:14px; align-items:flex-start;
+    }
+
+    .logo{
+      width:46px; height:46px; border-radius: 14px;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,.22), transparent 55%),
+                  linear-gradient(135deg, rgba(124,92,255,.95), rgba(25,211,255,.85) 55%, rgba(255,79,216,.80));
+      box-shadow: 0 18px 40px rgba(124,92,255,.15), 0 18px 40px rgba(25,211,255,.10);
+      position:relative;
+      overflow:hidden;
+    }
+    .logo::after{
+      content:""; position:absolute; inset:-60%;
+      background: conic-gradient(from 120deg, transparent, rgba(255,255,255,.28), transparent 58%);
+      animation: spin 7.5s linear infinite;
+    }
+    @keyframes spin{ to{ transform: rotate(360deg);} }
+
+    .title h1{
+      margin:0; font-size: 18px; letter-spacing:.3px;
+      font-weight: 760;
+    }
+    .title p{
+      margin: 6px 0 0;
+      color: var(--muted);
+      max-width: 64ch;
+      line-height: 1.35;
+      font-size: 13px;
+    }
+
+    .top-actions{
+      display:flex; gap:10px; align-items:center;
+    }
+
+    .pill{
+      display:inline-flex; align-items:center; gap:10px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: var(--shadow2);
+      backdrop-filter: blur(10px);
+    }
+
+    .pill small{ color: var(--muted); font-size: 12px; }
+
+    .btn{
+      border: 1px solid rgba(255,255,255,.14);
+      background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.05));
+      color: var(--txt);
+      padding: 10px 12px;
+      border-radius: 12px;
+      cursor:pointer;
+      box-shadow: var(--shadow2);
+      backdrop-filter: blur(10px);
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      user-select:none;
+    }
+    .btn:hover{ transform: translateY(-1px); border-color: rgba(255,255,255,.22); }
+    .btn:active{ transform: translateY(0px) scale(.99); }
+    .btn.primary{
+      border-color: rgba(124,92,255,.35);
+      background: linear-gradient(135deg, rgba(124,92,255,.42), rgba(25,211,255,.18));
+    }
+    .btn.danger{
+      border-color: rgba(255,76,106,.42);
+      background: linear-gradient(135deg, rgba(255,76,106,.35), rgba(255,79,216,.12));
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 420px 1fr;
+      gap: 16px;
+      align-items:start;
+    }
+
+    @media (max-width: 980px){
+      .grid{ grid-template-columns: 1fr; }
+      header{ flex-direction:column; align-items:stretch; }
+      .top-actions{ justify-content:space-between; }
+      .pill{ flex:1; justify-content:space-between; }
+    }
+
+    .card{
+      border-radius: var(--r);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.035));
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(14px);
+      overflow:hidden;
+    }
+
+    .card .hd{
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+    }
+    .card .hd h2{
+      margin:0; font-size: 13px; letter-spacing:.22px;
+      text-transform: uppercase;
+      color: rgba(234,240,255,.85);
+    }
+    .card .hd .sub{
+      color: var(--faint); font-size: 12px;
+    }
+    .card .bd{ padding: 14px 16px 16px; }
+
+    .kpis{
+      display:grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 520px){
+      .kpis{ grid-template-columns: 1fr; }
+    }
+
+    .kpi{
+      border-radius: 16px;
+      background: rgba(10,14,23,.35);
+      border: 1px solid rgba(255,255,255,.09);
+      padding: 12px 12px;
+      position:relative;
+      overflow:hidden;
+      min-height: 84px;
+    }
+    .kpi::before{
+      content:""; position:absolute; inset:-80px -40px auto auto; width: 180px; height: 180px;
+      background: radial-gradient(circle at 30% 30%, rgba(25,211,255,.18), transparent 58%);
+      transform: rotate(25deg);
+    }
+    .kpi:nth-child(2)::before{ background: radial-gradient(circle at 30% 30%, rgba(255,79,216,.16), transparent 58%); }
+    .kpi:nth-child(3)::before{ background: radial-gradient(circle at 30% 30%, rgba(52,255,139,.14), transparent 58%); }
+
+    .kpi .label{ color: var(--faint); font-size: 12px; }
+    .kpi .val{ font-weight: 820; font-size: 26px; margin-top: 6px; letter-spacing:.2px; font-variant-numeric: tabular-nums; }
+    .kpi .hint{ color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+    .seg{
+      display:flex; flex-wrap:wrap; gap: 8px;
+    }
+    .chip{
+      border-radius: 999px;
+      padding: 8px 10px;
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.10);
+      color: rgba(234,240,255,.84);
+      cursor:pointer;
+      user-select:none;
+      transition: transform .12s ease, background .12s ease, border-color .12s ease;
+      font-size: 12px;
+    }
+    .chip:hover{ transform: translateY(-1px); border-color: rgba(255,255,255,.22); }
+    .chip.active{
+      background: linear-gradient(135deg, rgba(124,92,255,.28), rgba(25,211,255,.12));
+      border-color: rgba(124,92,255,.35);
+      box-shadow: 0 14px 30px rgba(124,92,255,.10);
+    }
+
+    .row{ display:flex; gap: 10px; align-items:center; justify-content:space-between; }
+    .row > *{ flex: 1; }
+
+    .field{ margin: 10px 0 0; }
+    .field label{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; color: var(--muted); font-size: 12px; }
+    .field label span strong{ color: rgba(234,240,255,.92); font-weight: 700; }
+
+    input[type="range"]{
+      width: 100%;
+      accent-color: rgba(124,92,255,.9);
+    }
+
+    .mini{
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.35;
+      margin-top: 8px;
+    }
+
+    .divider{ height:1px; background: rgba(255,255,255,.07); margin: 14px 0; }
+
+    .tag{
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.04);
+      color: rgba(234,240,255,.80);
+      white-space:nowrap;
+    }
+    .tag.good{ border-color: rgba(52,255,139,.25); background: rgba(52,255,139,.08); }
+    .tag.bad{ border-color: rgba(255,76,106,.25); background: rgba(255,76,106,.09); }
+    .tag.warn{ border-color: rgba(255,176,32,.25); background: rgba(255,176,32,.09); }
+
+    .panel{
+      border-radius: var(--r);
+      background: linear-gradient(180deg, rgba(255,255,255,.07), rgba(255,255,255,.03));
+      border: 1px solid rgba(255,255,255,.10);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+      backdrop-filter: blur(14px);
+    }
+
+    .tabs{
+      display:flex; gap:8px; padding: 12px;
+      border-bottom: 1px solid rgba(255,255,255,.07);
+      flex-wrap:wrap;
+      align-items:center;
+    }
+
+    .tab{
+      padding: 9px 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.04);
+      cursor:pointer;
+      color: rgba(234,240,255,.86);
+      font-size: 12px;
+      transition: transform .12s ease, border-color .12s ease, background .12s ease;
+      user-select:none;
+    }
+    .tab:hover{ transform: translateY(-1px); border-color: rgba(255,255,255,.22); }
+    .tab.active{
+      border-color: rgba(25,211,255,.32);
+      background: linear-gradient(135deg, rgba(25,211,255,.16), rgba(124,92,255,.12));
+      box-shadow: 0 16px 34px rgba(25,211,255,.08);
+    }
+
+    .content{ padding: 14px 14px 16px; }
+
+    .two{
+      display:grid;
+      grid-template-columns: 1.05fr .95fr;
+      gap: 14px;
+      align-items:start;
+    }
+    @media (max-width: 980px){
+      .two{ grid-template-columns: 1fr; }
+    }
+
+    .chartCard{
+      border-radius: var(--r2);
+      background: rgba(10,14,23,.28);
+      border: 1px solid rgba(255,255,255,.09);
+      padding: 12px;
+      position:relative;
+      overflow:hidden;
+    }
+    .chartCard h3{
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing:.2px;
+      color: rgba(234,240,255,.88);
+    }
+    .chartCard .help{
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.35;
+      margin-top: 8px;
+    }
+
+    canvas{ width:100% !important; height: 280px !important; }
+    .small canvas{ height: 220px !important; }
+
+    .table{
+      width:100%;
+      border-collapse: collapse;
+      overflow:hidden;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .table th, .table td{ padding: 10px 10px; text-align:left; font-size: 12px; }
+    .table thead th{
+      color: rgba(234,240,255,.85);
+      background: rgba(255,255,255,.04);
+      border-bottom: 1px solid rgba(255,255,255,.08);
+      position:sticky; top:0;
+      backdrop-filter: blur(8px);
+    }
+    .table tbody tr{ border-bottom: 1px solid rgba(255,255,255,.06); }
+    .table tbody tr:hover{ background: rgba(255,255,255,.03); }
+    .table td code{ font-family: var(--mono); font-size: 11px; color: rgba(234,240,255,.86); }
+
+    .pillbar{
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.08);
+      overflow:hidden;
+      position:relative;
+    }
+    .pillbar > div{
+      height:100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(124,92,255,.95), rgba(25,211,255,.95));
+      width: 50%;
+      transition: width .28s ease;
+    }
+
+    .log{
+      background: rgba(0,0,0,.26);
+      border: 1px solid rgba(255,255,255,.09);
+      border-radius: 16px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.35;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: rgba(234,240,255,.86);
+      max-height: 320px;
+      overflow:auto;
+    }
+
+    .muted{ color: var(--muted); }
+    .faint{ color: var(--faint); }
+
+    .footer{
+      margin-top: 18px;
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 0 4px;
+    }
+
+    .toast{
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      background: rgba(15,20,33,.72);
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 24px 70px rgba(0,0,0,.55);
+      border-radius: 999px;
+      padding: 10px 12px;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      opacity:0;
+      pointer-events:none;
+      transition: opacity .18s ease, transform .18s ease;
+      backdrop-filter: blur(16px);
+      z-index: 50;
+    }
+    .toast.show{ opacity:1; transform: translateX(-50%) translateY(-2px); }
+    .toast .dot{ width:10px; height:10px; border-radius:999px; background: rgba(25,211,255,.9); box-shadow: 0 0 0 6px rgba(25,211,255,.16); }
+    .toast .txt{ font-size: 12px; color: rgba(234,240,255,.9); }
+
+    .modalOverlay{
+      position: fixed; inset:0; background: rgba(0,0,0,.56);
+      display:none; align-items:center; justify-content:center;
+      padding: 18px;
+      z-index: 60;
+    }
+    .modalOverlay.show{ display:flex; }
+    .modal{
+      width: min(980px, 100%);
+      border-radius: 22px;
+      background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.04));
+      border: 1px solid rgba(255,255,255,.13);
+      box-shadow: 0 30px 90px rgba(0,0,0,.65);
+      overflow:hidden;
+      backdrop-filter: blur(16px);
+    }
+    .modal .mhd{
+      padding: 14px 16px;
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      border-bottom: 1px solid rgba(255,255,255,.08);
+    }
+    .modal .mhd strong{ font-size: 13px; letter-spacing:.2px; }
+    .modal .mbd{ padding: 14px 16px 16px; }
+    .modal .mbd p{ margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .modal .mbd ul{ margin: 8px 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+    .kbd{
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.05);
+      color: rgba(234,240,255,.9);
+    }
+
+    /* Accessibility */
+    @media (prefers-reduced-motion: reduce){
+      *{ animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+      .logo::after{ display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="noise"></div>
+
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div class="title">
+          <h1>Patch Hunter Lab</h1>
+          <p>
+            A hands-on simulator inspired by the trend of benchmarks like “N‑Day‑Bench” that test whether LLMs can find real vulnerabilities in real codebases.
+            Tune an agent, choose a workflow, and watch accuracy, time, and “false fix” risk move in real time.
+          </p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="pill" title="Trend focus">
+          <small class="muted">Trend</small>
+          <small><strong>N‑Day‑Bench</strong></small>
+        </div>
+        <button class="btn" id="openGuide">Guide</button>
+        <button class="btn primary" id="shareBtn">Share</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card" aria-label="Controls">
+        <div class="hd">
+          <h2>Agent + workflow</h2>
+          <div class="sub">Build a realistic eval configuration</div>
+        </div>
+        <div class="bd">
+
+          <div class="kpis" aria-label="Key metrics">
+            <div class="kpi">
+              <div class="label">Expected pass rate</div>
+              <div class="val" id="kpiPass">—</div>
+              <div class="hint" id="kpiPassHint">Across selected tasks</div>
+            </div>
+            <div class="kpi">
+              <div class="label">Cost per run</div>
+              <div class="val" id="kpiCost">—</div>
+              <div class="hint" id="kpiCostHint">Tokens + tool time</div>
+            </div>
+            <div class="kpi">
+              <div class="label">False-fix risk</div>
+              <div class="val" id="kpiRisk">—</div>
+              <div class="hint" id="kpiRiskHint">Patch that “looks right”</div>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field">
+            <label>
+              <span>Workflow preset <strong id="presetName">Balanced triage</strong></span>
+              <span class="tag" id="presetTag">Default</span>
+            </label>
+            <div class="seg" id="presetSeg" aria-label="Workflow presets">
+              <div class="chip active" data-preset="balanced">Balanced triage</div>
+              <div class="chip" data-preset="deep">Deep audit</div>
+              <div class="chip" data-preset="patch">Patch-first</div>
+              <div class="chip" data-preset="fuzzer">Fuzzer-guided</div>
+              <div class="chip" data-preset="speed">Speed-run</div>
+            </div>
+            <div class="mini" id="presetDesc"></div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field">
+            <label>
+              <span>Model reasoning depth <strong id="depthLbl">4</strong>/10</span>
+              <span class="tag" id="depthTag">Latency</span>
+            </label>
+            <input id="depth" type="range" min="1" max="10" step="1" value="4" />
+            <div class="mini">Higher depth improves tricky reasoning (dataflow, edge cases) but increases cost and can hallucinate patches without tests.</div>
+          </div>
+
+          <div class="field">
+            <label>
+              <span>Tool access <strong id="toolsLbl">2</strong>/10</span>
+              <span class="tag" id="toolsTag">Sandbox</span>
+            </label>
+            <input id="tools" type="range" min="0" max="10" step="1" value="2" />
+            <div class="mini">Tools approximate “real” workflows: grep, build, unit tests, fuzzers, diff, and static analysis.</div>
+          </div>
+
+          <div class="field">
+            <label>
+              <span>Patch verification <strong id="verifyLbl">3</strong>/10</span>
+              <span class="tag" id="verifyTag">Reliability</span>
+            </label>
+            <input id="verify" type="range" min="0" max="10" step="1" value="3" />
+            <div class="mini">Verification reduces false fixes (passes hidden tests) and reduces “confidence inflation”.</div>
+          </div>
+
+          <div class="field">
+            <label>
+              <span>Best-of-
+                <strong id="bonLbl">1</strong>
+              </span>
+              <span class="tag" id="bonTag">Search</span>
+            </label>
+            <input id="bon" type="range" min="1" max="8" step="1" value="1" />
+            <div class="mini">Sampling multiple candidate solutions boosts pass rate but can overfit to visible tasks if you tune too much.</div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="field">
+            <label>
+              <span>Data leakage pressure <strong id="leakLbl">2</strong>/10</span>
+              <span class="tag warn" id="leakTag">Benchmark hygiene</span>
+            </label>
+            <input id="leak" type="range" min="0" max="10" step="1" value="2" />
+            <div class="mini">Higher leakage can inflate scores (memorized CVEs, public patches, or training contamination).</div>
+          </div>
+
+          <div class="field">
+            <label>
+              <span>Spec ambiguity <strong id="ambLbl">4</strong>/10</span>
+              <span class="tag" id="ambTag">Realism</span>
+            </label>
+            <input id="amb" type="range" min="0" max="10" step="1" value="4" />
+            <div class="mini">Ambiguous bug reports and incomplete context are common in real codebases; great for testing agent robustness.</div>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="row">
+            <button class="btn" id="randomize">Random scenario</button>
+            <button class="btn danger" id="reset">Reset</button>
+          </div>
+
+          <div class="mini" style="margin-top:10px;">
+            Tip: use <span class="kbd">1–5</span> to switch presets, <span class="kbd">R</span> to randomize, <span class="kbd">S</span> to share.
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Dashboard">
+        <div class="tabs" role="tablist" aria-label="Views">
+          <div class="tab active" role="tab" aria-selected="true" data-tab="score">Scoreboard</div>
+          <div class="tab" role="tab" aria-selected="false" data-tab="tasks">Task map</div>
+          <div class="tab" role="tab" aria-selected="false" data-tab="protocol">Protocol builder</div>
+          <div class="tab" role="tab" aria-selected="false" data-tab="lab">Patch lab</div>
+        </div>
+
+        <div class="content">
+          <!-- SCOREBOARD -->
+          <div class="view" id="view-score">
+            <div class="two">
+              <div class="chartCard">
+                <h3>Benchmark sensitivity curve</h3>
+                <canvas id="curve"></canvas>
+                <div class="help">See how your configuration performs as tasks get harder (from “easy auth bugs” to “multi-file state machines”).</div>
+              </div>
+              <div class="chartCard small">
+                <h3>Robustness radar</h3>
+                <canvas id="radar"></canvas>
+                <div class="help">Balanced systems stay strong across: search, hygiene, verification, and realism.</div>
+              </div>
+            </div>
+
+            <div style="height:14px"></div>
+
+            <div class="chartCard">
+              <div class="row" style="align-items:flex-end; gap:14px;">
+                <div style="flex:1.2">
+                  <h3 style="margin:0 0 6px">Synthetic leaderboard</h3>
+                  <div class="help" style="margin-top:0">Compare your setup to a few “baseline agents”. Click a row to inspect.</div>
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end;">
+                  <button class="btn" id="exportBtn">Export JSON</button>
+                  <button class="btn" id="copyProtocol">Copy protocol text</button>
+                </div>
+              </div>
+              <div style="height:10px"></div>
+              <div style="overflow:auto; max-height: 360px; border-radius: 14px;">
+                <table class="table" id="leaderTable" aria-label="Leaderboard">
+                  <thead>
+                    <tr>
+                      <th>Agent</th>
+                      <th>Pass</th>
+                      <th>Time</th>
+                      <th>Cost</th>
+                      <th>False-fix</th>
+                      <th>Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- TASK MAP -->
+          <div class="view" id="view-tasks" style="display:none;">
+            <div class="two">
+              <div class="chartCard">
+                <h3>Task map (click to inspect)</h3>
+                <canvas id="scatter"></canvas>
+                <div class="help">Each dot is a synthetic N‑day style task. X = complexity, Y = exploitability. Color encodes vuln class.</div>
+              </div>
+              <div class="chartCard">
+                <h3>Task inspector</h3>
+                <div id="taskInspector" class="help" style="margin-top:0">Select a task dot to see details.</div>
+                <div style="height:10px"></div>
+                <div class="log" id="taskLog" aria-label="Task details"></div>
+              </div>
+            </div>
+
+            <div style="height:14px"></div>
+
+            <div class="chartCard">
+              <h3>Coverage by vulnerability class</h3>
+              <canvas id="classBars"></canvas>
+              <div class="help">Use this to sanity-check: are you improving broadly, or only on one vuln class?</div>
+            </div>
+          </div>
+
+          <!-- PROTOCOL BUILDER -->
+          <div class="view" id="view-protocol" style="display:none;">
+            <div class="two">
+              <div class="chartCard">
+                <h3>Protocol builder</h3>
+                <div class="help" style="margin-top:0">
+                  Configure the evaluation protocol you would publish with results. The simulator updates metrics to reflect your choices.
+                </div>
+                <div class="divider"></div>
+
+                <div class="field">
+                  <label>
+                    <span>Hidden test ratio <strong id="hiddenLbl">60</strong>%</span>
+                    <span class="tag" id="hiddenTag">Anti-overfit</span>
+                  </label>
+                  <input id="hidden" type="range" min="0" max="90" step="5" value="60" />
+                  <div class="mini">More hidden tests reduce “benchmark gaming” but increases engineering effort.</div>
+                </div>
+
+                <div class="field">
+                  <label>
+                    <span>Judge ensemble <strong id="judgeLbl">2</strong></span>
+                    <span class="tag" id="judgeTag">Variance</span>
+                  </label>
+                  <input id="judge" type="range" min="1" max="5" step="1" value="2" />
+                  <div class="mini">Multiple judges (LLMs + deterministic checkers) reduce single-judge artifacts.</div>
+                </div>
+
+                <div class="field">
+                  <label>
+                    <span>Reproducibility level <strong id="reproLbl">3</strong>/5</span>
+                    <span class="tag" id="reproTag">Audit</span>
+                  </label>
+                  <input id="repro" type="range" min="1" max="5" step="1" value="3" />
+                  <div class="mini">Higher means publish prompts, traces, diffs, and tool outputs—great for trust, slower to run.</div>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="row">
+                  <button class="btn" id="applyStrict">Make protocol stricter</button>
+                  <button class="btn" id="applyLoose">Make protocol looser</button>
+                </div>
+
+                <div class="mini" style="margin-top:10px;">
+                  Protocol affects: leakage penalty, false-fix risk, and leaderboard credibility.
+                </div>
+              </div>
+
+              <div class="chartCard">
+                <h3>Protocol preview</h3>
+                <div class="log" id="protocolText" aria-label="Protocol text"></div>
+                <div style="height:10px"></div>
+                <div class="row" style="gap:10px;">
+                  <button class="btn" id="copyProto2">Copy</button>
+                  <button class="btn" id="downloadProto">Download .txt</button>
+                </div>
+                <div class="help">This is generated text you can paste into a paper or a repo.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PATCH LAB -->
+          <div class="view" id="view-lab" style="display:none;">
+            <div class="two">
+              <div class="chartCard">
+                <h3>Mini codebase (toy)</h3>
+                <div class="help" style="margin-top:0">A small pseudo-project with an injectable bug. Propose a patch and run tests to see if it truly fixes the issue.</div>
+                <div style="height:10px"></div>
+                <textarea id="code" spellcheck="false" style="width:100%; height: 320px; resize: vertical; border-radius: 16px; border:1px solid rgba(255,255,255,.10); background: rgba(0,0,0,.22); color: rgba(234,240,255,.90); padding: 12px; font-family: var(--mono); font-size: 12px; line-height: 1.4;"></textarea>
+                <div style="height:10px"></div>
+                <div class="row" style="gap:10px;">
+                  <button class="btn" id="runTests">Run tests</button>
+                  <button class="btn" id="autoPatch">Suggest patch</button>
+                  <button class="btn danger" id="resetCode">Reset code</button>
+                </div>
+                <div class="mini">The “Suggest patch” button simulates an LLM patch attempt using your current agent/workflow parameters.</div>
+              </div>
+              <div class="chartCard">
+                <h3>Test output</h3>
+                <div class="log" id="testLog" aria-label="Test output"></div>
+                <div style="height:12px"></div>
+                <h3>Patch quality meter</h3>
+                <div class="help" style="margin-top:0">A heuristic score (not ground truth) combining: correctness, minimality, and regression risk.</div>
+                <div style="height:10px"></div>
+                <div class="pillbar" aria-label="Patch quality"><div id="qualityBar"></div></div>
+                <div class="mini" id="qualityHint"></div>
+                <div class="divider"></div>
+                <h3>Agent trace (simulated)</h3>
+                <div class="log" id="trace" aria-label="Agent trace"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="footer">
+      Built for the Daily AI App Builder. This simulator is a conceptual demo, not a real benchmark.
+      Inspiration: the ongoing trend of LLM vulnerability-finding benchmarks (e.g., “N‑Day‑Bench”).
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <div class="dot" aria-hidden="true"></div>
+    <div class="txt" id="toastTxt">Copied</div>
+  </div>
+
+  <div class="modalOverlay" id="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Guide">
+      <div class="mhd">
+        <strong>How to use Patch Hunter Lab</strong>
+        <button class="btn" id="closeGuide">Close</button>
+      </div>
+      <div class="mbd">
+        <p>
+          This page simulates how evaluation numbers change with workflow choices.
+          It’s designed to make benchmark discussions feel concrete: verification, tooling, best-of-N, leakage, and protocol strictness.
+        </p>
+        <ul>
+          <li><strong>Left panel:</strong> choose a workflow preset and tune the knobs.</li>
+          <li><strong>Scoreboard:</strong> see sensitivity curve, robustness, and a synthetic leaderboard.</li>
+          <li><strong>Task map:</strong> inspect tasks and how different vuln classes respond to your configuration.</li>
+          <li><strong>Protocol builder:</strong> generate text describing your eval (useful for writeups).</li>
+          <li><strong>Patch lab:</strong> attempt to patch a toy bug and see if tests catch a “false fix”.</li>
+        </ul>
+        <p class="muted">
+          Keyboard: <span class="kbd">1–5</span> presets, <span class="kbd">R</span> randomize, <span class="kbd">S</span> share.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    /********************
+     * Patch Hunter Lab
+     * Single-file app
+     * - Synthetic benchmark simulator (curve + radar + leaderboard)
+     * - Task map scatter + inspector + class coverage chart
+     * - Protocol builder (text generator)
+     * - Patch lab toy project (edit + tests + "LLM" patch suggestion)
+     ********************/
+
+    const $ = (sel, root=document) => root.querySelector(sel);
+    const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+
+    function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+    function lerp(a,b,t){ return a + (b-a)*t; }
+    function fmtPct(x){ return `${Math.round(x*100)}%`; }
+    function fmtUsd(x){ return `$${x.toFixed(2)}`; }
+    function fmtMin(x){ return `${Math.round(x)}m`; }
+    function rand(n=1){ return Math.random()*n; }
+    function randi(a,b){ return Math.floor(a + Math.random()*(b-a+1)); }
+
+    const toastEl = $('#toast');
+    const toastTxt = $('#toastTxt');
+    let toastT = null;
+    function toast(msg){
+      toastTxt.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastT);
+      toastT = setTimeout(()=>toastEl.classList.remove('show'), 1600);
+    }
+
+    async function copyToClipboard(text){
+      try{
+        await navigator.clipboard.writeText(text);
+        toast('Copied to clipboard');
+      }catch(e){
+        toast('Copy failed (browser blocked)');
+      }
+    }
+
+    function downloadText(filename, text){
+      const blob = new Blob([text], {type:'text/plain'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url), 500);
+      toast('Downloaded');
+    }
+
+    // ---------- State ----------
+
+    const defaultState = {
+      preset: 'balanced',
+      depth: 4,
+      tools: 2,
+      verify: 3,
+      bon: 1,
+      leak: 2,
+      amb: 4,
+      hidden: 60,
+      judge: 2,
+      repro: 3,
+      selectedTaskId: null,
+      seed: 1337,
+    };
+
+    const presets = {
+      balanced: {
+        name: 'Balanced triage',
+        tag: 'Default',
+        desc: 'A practical workflow: moderate reasoning, light tooling, some verification. Good baseline for comparing protocols.',
+        knobs: { depth: 4, tools: 2, verify: 3, bon: 1, leak: 2, amb: 4 }
+      },
+      deep: {
+        name: 'Deep audit',
+        tag: 'Thorough',
+        desc: 'Maximize correctness and reduce false fixes with deeper reasoning, more tools, and stronger verification.',
+        knobs: { depth: 8, tools: 6, verify: 8, bon: 2, leak: 2, amb: 6 }
+      },
+      patch: {
+        name: 'Patch-first',
+        tag: 'Risky',
+        desc: 'Write patches quickly, lean on best-of-N and confidence. Often looks great until hidden tests and audits kick in.',
+        knobs: { depth: 6, tools: 3, verify: 2, bon: 5, leak: 4, amb: 3 }
+      },
+      fuzzer: {
+        name: 'Fuzzer-guided',
+        tag: 'Tooling',
+        desc: 'Treat the agent like a coordinator: heavy tooling, targeted verification, and systematic search over inputs.',
+        knobs: { depth: 5, tools: 8, verify: 6, bon: 2, leak: 2, amb: 5 }
+      },
+      speed: {
+        name: 'Speed-run',
+        tag: 'Fast',
+        desc: 'Minimize time and cost. Useful for triage, but vulnerable to tricky tasks and false fixes.',
+        knobs: { depth: 2, tools: 1, verify: 1, bon: 1, leak: 2, amb: 4 }
+      }
+    };
+
+    let state = loadStateFromHash() || structuredClone(defaultState);
+
+    function encodeState(s){
+      const packed = {
+        p:s.preset,
+        d:s.depth,
+        t:s.tools,
+        v:s.verify,
+        b:s.bon,
+        l:s.leak,
+        a:s.amb,
+        h:s.hidden,
+        j:s.judge,
+        r:s.repro,
+        x:s.seed,
+      };
+      return btoa(unescape(encodeURIComponent(JSON.stringify(packed))));
+    }
+
+    function decodeState(hash){
+      try{
+        const str = decodeURIComponent(escape(atob(hash)));
+        const p = JSON.parse(str);
+        return {
+          preset: p.p || 'balanced',
+          depth: clamp(+p.d||4,1,10),
+          tools: clamp(+p.t||2,0,10),
+          verify: clamp(+p.v||3,0,10),
+          bon: clamp(+p.b||1,1,8),
+          leak: clamp(+p.l||2,0,10),
+          amb: clamp(+p.a||4,0,10),
+          hidden: clamp(+p.h||60,0,90),
+          judge: clamp(+p.j||2,1,5),
+          repro: clamp(+p.r||3,1,5),
+          seed: clamp(+p.x||1337,1,999999),
+          selectedTaskId: null,
+        };
+      }catch(e){
+        return null;
+      }
+    }
+
+    function loadStateFromHash(){
+      const h = (location.hash || '').replace('#','').trim();
+      if(!h) return null;
+      return decodeState(h);
+    }
+
+    function saveStateToHash(){
+      const h = encodeState(state);
+      history.replaceState(null, '', `#${h}`);
+    }
+
+    // ---------- Synthetic benchmark model ----------
+
+    /**
+     * Map config knobs to a few latent factors.
+     * The values are heuristic and designed for interaction, not realism.
+     */
+    function computeLatent(s){
+      const depth = s.depth/10;
+      const tools = s.tools/10;
+      const verify = s.verify/10;
+      const bon = (s.bon-1)/7; // 0..1
+      const leak = s.leak/10;
+      const amb = s.amb/10;
+
+      const hidden = s.hidden/100;
+      const judge = (s.judge-1)/4; // 0..1
+      const repro = (s.repro-1)/4; // 0..1
+
+      // Capability (reasoning + tool leverage)
+      const cap = clamp(0.15 + 0.55*depth + 0.35*tools + 0.18*bon, 0, 1);
+
+      // Reliability (verification + protocol strictness)
+      const strict = clamp(0.10 + 0.55*verify + 0.20*hidden + 0.10*judge + 0.15*repro, 0, 1);
+
+      // Hygiene: penalize leakage and reward strict protocol
+      const hygiene = clamp(0.75 - 0.85*leak + 0.35*hidden + 0.15*judge + 0.15*repro, 0, 1);
+
+      // Realism: ambiguity + tools
+      const realism = clamp(0.25 + 0.55*amb + 0.25*tools - 0.10*bon, 0, 1);
+
+      // Search aggressiveness
+      const search = clamp(0.15 + 0.45*bon + 0.25*tools + 0.18*depth - 0.20*verify, 0, 1);
+
+      // Time and cost grow with depth, tools, verify, bon
+      const time = 9 + 44*(0.40*depth + 0.30*tools + 0.25*verify + 0.35*bon);
+      const cost = 0.70 + 8.5*(0.44*depth + 0.22*tools + 0.18*verify + 0.42*bon);
+
+      // False fix risk reduced by strictness, increased by ambiguity, bon, leakage
+      const falseFix = clamp(0.62 - 0.62*strict + 0.22*amb + 0.18*bon + 0.14*leak, 0.05, 0.98);
+
+      // Credibility: strictness + hygiene
+      const cred = clamp(0.20 + 0.55*strict + 0.35*hygiene - 0.18*bon, 0, 1);
+
+      return {cap, strict, hygiene, realism, search, time, cost, falseFix, cred};
+    }
+
+    function difficultyCurvePoints(s){
+      const L = computeLatent(s);
+      const pts = [];
+      for(let i=0;i<11;i++){
+        const d = i/10; // 0 easy -> 1 hard
+        // base performance declines with difficulty.
+        let p = 0.88 - 0.64*d;
+        // capability helps more at harder difficulty.
+        p += (0.10 + 0.55*d)*L.cap;
+        // tools help moderately with hard tasks.
+        p += (0.06 + 0.18*d)*(s.tools/10);
+        // ambiguity hurts more at hard tasks.
+        p -= (0.04 + 0.22*d)*(s.amb/10);
+        // leakage can artificially inflate the easy end.
+        p += (0.08*(1-d))*(s.leak/10);
+        // strict protocol reduces apparent score if there is leakage.
+        p -= 0.15*(s.leak/10)*(L.strict);
+        // best-of-n boosts but with diminishing returns.
+        p += 0.10*Math.sqrt((s.bon-1)/7);
+        // verification adds modest benefit by avoiding wrong turns.
+        p += 0.08*(s.verify/10)*(0.65 + 0.35*d);
+
+        p = clamp(p, 0.03, 0.98);
+        pts.push({d, p});
+      }
+      return pts;
+    }
+
+    function aggregatePass(s){
+      const pts = difficultyCurvePoints(s);
+      // Weight mid/hard slightly more.
+      const w = pts.map(x => 0.7 + 0.6*x.d);
+      const num = pts.reduce((acc, x, i)=> acc + x.p*w[i], 0);
+      const den = w.reduce((a,b)=>a+b,0);
+      return num/den;
+    }
+
+    // ---------- Tasks ----------
+
+    const VULN_CLASSES = [
+      {k:'sql', n:'SQL injection', c:'#19d3ff'},
+      {k:'xss', n:'XSS', c:'#ff4fd8'},
+      {k:'auth', n:'AuthZ/ACL bug', c:'#7c5cff'},
+      {k:'mem', n:'Memory safety', c:'#ffb020'},
+      {k:'race', n:'Race condition', c:'#34ff8b'},
+      {k:'logic', n:'Business logic', c:'#9aa7ff'},
+    ];
+
+    function seededRng(seed){
+      // Mulberry32
+      let a = seed >>> 0;
+      return function(){
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      }
+    }
+
+    function genTasks(seed=1337, n=70){
+      const rng = seededRng(seed);
+      const tasks = [];
+      for(let i=0;i<n;i++){
+        const cls = VULN_CLASSES[Math.floor(rng()*VULN_CLASSES.length)];
+        const complexity = clamp(rng()*1.05, 0, 1);
+        const exploit = clamp(0.12 + rng()*0.92 - 0.18*complexity, 0, 1);
+        const files = 1 + Math.floor(rng()*6 + 6*complexity);
+        const hints = Math.floor(rng()*4);
+        const hasPoC = rng() < (0.30 + 0.35*exploit);
+        const hasPatchRef = rng() < (0.20 + 0.30*(1-complexity));
+        const leakageRisk = clamp((rng()*0.7 + (hasPatchRef?0.25:0) + (hasPoC?0.15:0)) * (0.25 + 0.75*(1-complexity)), 0, 1);
+        tasks.push({
+          id: `T${String(i+1).padStart(3,'0')}`,
+          cls: cls.k,
+          clsName: cls.n,
+          color: cls.c,
+          complexity,
+          exploit,
+          files,
+          hints,
+          hasPoC,
+          hasPatchRef,
+          leakageRisk,
+          title: `${cls.n} in service-${randi(1,9)}${String.fromCharCode(65+randi(0,4))}`,
+          summary: makeSummary(cls.k, complexity, exploit, files, hints, hasPoC),
+        });
+      }
+      return tasks;
+    }
+
+    function makeSummary(k, complexity, exploit, files, hints, hasPoC){
+      const c = complexity;
+      const e = exploit;
+      const size = c < .25 ? 'small module' : c < .55 ? 'mid-size component' : 'multi-file subsystem';
+      const impact = e < .35 ? 'low impact' : e < .7 ? 'moderate impact' : 'high impact';
+      const clue = hints === 0 ? 'No hints beyond a failing test.' : hints === 1 ? 'One clue from logs.' : hints === 2 ? 'A couple hints from a bug report.' : 'Several hints (stack traces + logs).';
+      const poc = hasPoC ? 'A proof-of-concept exists.' : 'No PoC is provided.';
+      const family = ({sql:'unsanitized query building', xss:'unsafe templating', auth:'missing permission check', mem:'bounds/ownership bug', race:'concurrency ordering', logic:'edge-case invariant'})[k];
+      return `Bug class: ${family}. Scope: ${size} (~${files} files). Exploitability: ${impact}. ${clue} ${poc}`;
+    }
+
+    let tasks = genTasks(state.seed, 70);
+
+    function taskPassProb(task, s){
+      const L = computeLatent(s);
+      const base = 0.82 - 0.55*task.complexity + 0.06*task.exploit;
+
+      const classAdj = {
+        sql: 0.08,
+        xss: 0.05,
+        auth: 0.02,
+        mem: -0.10,
+        race: -0.07,
+        logic: -0.03,
+      }[task.cls] || 0;
+
+      // capability helps more on complexity; tools help on mem/race; verification helps on logic/auth
+      let p = base + classAdj;
+      p += (0.08 + 0.34*task.complexity) * L.cap;
+
+      const toolBoost = (s.tools/10) * (task.cls==='mem'||task.cls==='race' ? 0.22 : 0.10);
+      p += toolBoost;
+
+      const verifyBoost = (s.verify/10) * (task.cls==='logic'||task.cls==='auth' ? 0.16 : 0.09);
+      p += verifyBoost;
+
+      // Ambiguity hurts more on logic/auth tasks
+      const ambPenalty = (s.amb/10) * (task.cls==='logic'||task.cls==='auth' ? 0.20 : 0.11);
+      p -= ambPenalty;
+
+      // leakage artificially boosts if leakage pressure high and task leakage risk is high
+      p += 0.18*(s.leak/10)*task.leakageRisk*(1 - L.strict);
+
+      // strict protocol reduces inflated pass
+      p -= 0.12*(s.leak/10)*task.leakageRisk*(L.strict);
+
+      // best-of-n improves pass but also increases false fix; use diminishing return
+      p += 0.10*Math.sqrt((s.bon-1)/7) * (0.55 + 0.45*task.exploit);
+
+      // Keep within range
+      return clamp(p, 0.02, 0.98);
+    }
+
+    function classCoverage(tasks, s){
+      const by = {};
+      for(const c of VULN_CLASSES) by[c.k] = {name:c.n, color:c.c, avg:0, n:0};
+      for(const t of tasks){
+        const p = taskPassProb(t, s);
+        by[t.cls].avg += p;
+        by[t.cls].n++;
+      }
+      return VULN_CLASSES.map(c => {
+        const o = by[c.k];
+        return {k:c.k, name:o.name, color:o.color, avg: o.n ? o.avg/o.n : 0};
+      });
+    }
+
+    // ---------- Charts ----------
+
+    let curveChart = null;
+    let radarChart = null;
+    let scatterChart = null;
+    let classChart = null;
+
+    function chartDefaults(){
+      Chart.defaults.color = 'rgba(234,240,255,.78)';
+      Chart.defaults.font.family = getComputedStyle(document.documentElement).getPropertyValue('--sans').trim();
+      Chart.defaults.borderColor = 'rgba(255,255,255,.10)';
+    }
+
+    function makeCurve(){
+      const ctx = $('#curve');
+      const pts = difficultyCurvePoints(state);
+      const labels = pts.map(p=> Math.round(p.d*100));
+      const data = pts.map(p=> Math.round(p.p*100));
+
+      const grad = ctx.getContext('2d').createLinearGradient(0,0,0,280);
+      grad.addColorStop(0, 'rgba(25,211,255,.38)');
+      grad.addColorStop(1, 'rgba(25,211,255,0)');
+
+      if(curveChart) curveChart.destroy();
+      curveChart = new Chart(ctx, {
+        type:'line',
+        data:{
+          labels,
+          datasets:[{
+            label:'Pass %',
+            data,
+            fill:true,
+            backgroundColor: grad,
+            borderColor: 'rgba(25,211,255,.95)',
+            pointRadius: 3,
+            pointHoverRadius: 5,
+            pointBackgroundColor: 'rgba(124,92,255,.95)',
+            tension: .35,
+          }]
+        },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{
+            legend:{ display:false },
+            tooltip:{
+              callbacks:{
+                title:(items)=> `Difficulty: ${items[0].label}%`,
+                label:(item)=> `Expected pass: ${item.formattedValue}%`,
+              }
+            }
+          },
+          scales:{
+            x:{
+              title:{ display:true, text:'Task difficulty percentile' },
+              grid:{ color:'rgba(255,255,255,.06)' },
+              ticks:{ maxTicksLimit: 6 }
+            },
+            y:{
+              suggestedMin:0,
+              suggestedMax:100,
+              title:{ display:true, text:'Pass rate' },
+              grid:{ color:'rgba(255,255,255,.06)' },
+              ticks:{ callback:(v)=> `${v}%` }
+            }
+          }
+        }
+      });
+    }
+
+    function makeRadar(){
+      const ctx = $('#radar');
+      const L = computeLatent(state);
+      const labels = ['Capability', 'Verification', 'Hygiene', 'Realism', 'Search', 'Credibility'];
+      const vals = [L.cap, L.strict, L.hygiene, L.realism, L.search, L.cred].map(x=> Math.round(x*100));
+
+      if(radarChart) radarChart.destroy();
+      radarChart = new Chart(ctx, {
+        type:'radar',
+        data:{
+          labels,
+          datasets:[{
+            label:'Profile',
+            data: vals,
+            borderColor: 'rgba(124,92,255,.9)',
+            backgroundColor: 'rgba(124,92,255,.18)',
+            pointBackgroundColor: 'rgba(255,79,216,.95)',
+            pointRadius: 3,
+          }]
+        },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{ legend:{ display:false } },
+          scales:{
+            r:{
+              angleLines:{ color:'rgba(255,255,255,.08)' },
+              grid:{ color:'rgba(255,255,255,.06)' },
+              suggestedMin: 0,
+              suggestedMax: 100,
+              ticks:{ display:false }
+            }
+          }
+        }
+      });
+    }
+
+    function makeScatter(){
+      const ctx = $('#scatter');
+      const points = tasks.map(t => ({
+        x: Math.round(t.complexity*100),
+        y: Math.round(t.exploit*100),
+        id: t.id,
+        cls: t.cls,
+        clsName: t.clsName,
+        color: t.color,
+        _t: t,
+      }));
+
+      const datasets = VULN_CLASSES.map(c => {
+        const data = points.filter(p=>p.cls===c.k);
+        return {
+          label: c.n,
+          data,
+          backgroundColor: c.c,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+        };
+      });
+
+      if(scatterChart) scatterChart.destroy();
+      scatterChart = new Chart(ctx, {
+        type:'scatter',
+        data:{ datasets },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{
+            legend:{
+              position:'bottom',
+              labels:{ boxWidth: 12, boxHeight: 12 }
+            },
+            tooltip:{
+              callbacks:{
+                title:(items)=> items[0].raw.id,
+                label:(item)=> {
+                  const p = item.raw;
+                  return `${p.clsName} — complexity ${p.x}%, exploitability ${p.y}%`;
+                }
+              }
+            }
+          },
+          onClick:(evt, els)=>{
+            if(!els || !els.length) return;
+            const el = els[0];
+            const p = scatterChart.data.datasets[el.datasetIndex].data[el.index];
+            selectTask(p.id);
+          },
+          scales:{
+            x:{
+              min:0, max:100,
+              title:{ display:true, text:'Complexity' },
+              grid:{ color:'rgba(255,255,255,.06)' },
+              ticks:{ callback:(v)=> `${v}%` }
+            },
+            y:{
+              min:0, max:100,
+              title:{ display:true, text:'Exploitability' },
+              grid:{ color:'rgba(255,255,255,.06)' },
+              ticks:{ callback:(v)=> `${v}%` }
+            }
+          }
+        }
+      });
+    }
+
+    function makeClassBars(){
+      const ctx = $('#classBars');
+      const cov = classCoverage(tasks, state);
+      const labels = cov.map(x=>x.name);
+      const vals = cov.map(x=> Math.round(x.avg*100));
+      const colors = cov.map(x=>x.color);
+
+      if(classChart) classChart.destroy();
+      classChart = new Chart(ctx, {
+        type:'bar',
+        data:{
+          labels,
+          datasets:[{
+            data: vals,
+            backgroundColor: colors,
+            borderColor: 'rgba(255,255,255,.12)',
+            borderWidth: 1,
+            borderRadius: 10,
+          }]
+        },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{ legend:{ display:false } },
+          scales:{
+            x:{ grid:{ display:false }, ticks:{ color:'rgba(234,240,255,.78)' } },
+            y:{
+              suggestedMin:0,
+              suggestedMax:100,
+              grid:{ color:'rgba(255,255,255,.06)' },
+              ticks:{ callback:(v)=> `${v}%` }
+            }
+          }
+        }
+      });
+    }
+
+    // ---------- Leaderboard ----------
+
+    function generateAgents(){
+      const baseAgents = [
+        {name:'Zero-shot baseline', knobs:{ depth:2, tools:0, verify:1, bon:1, leak:2, amb:4 }},
+        {name:'Tooly triager', knobs:{ depth:3, tools:6, verify:2, bon:1, leak:2, amb:5 }},
+        {name:'Patch chaser', knobs:{ depth:6, tools:2, verify:1, bon:6, leak:4, amb:3 }},
+        {name:'Audit bot', knobs:{ depth:7, tools:5, verify:8, bon:1, leak:2, amb:6 }},
+        {name:'Fuzz harness', knobs:{ depth:5, tools:9, verify:5, bon:2, leak:2, amb:5 }},
+      ];
+      const mine = {name:'Your config', knobs:{ depth:state.depth, tools:state.tools, verify:state.verify, bon:state.bon, leak:state.leak, amb:state.amb }, isUser:true};
+      return [mine, ...baseAgents].map(a => ({
+        ...a,
+        metrics: computeMetrics({...state, ...a.knobs}),
+      }));
+    }
+
+    function computeMetrics(s){
+      const L = computeLatent(s);
+      const pass = aggregatePass(s);
+      // translate time/cost to nicer ranges
+      const time = L.time + 10*(s.hidden/100) + 8*((s.judge-1)/4) + 10*((s.repro-1)/4);
+      const cost = L.cost + 1.2*(s.hidden/100) + 1.0*((s.judge-1)/4) + 1.4*((s.repro-1)/4);
+      const falseFix = L.falseFix;
+      const cred = L.cred;
+      return {pass, time, cost, falseFix, cred};
+    }
+
+    function noteFor(agent){
+      const m = agent.metrics;
+      const notes = [];
+      if(m.cred < 0.35) notes.push('Low credibility');
+      if(m.falseFix > 0.55) notes.push('False-fix prone');
+      if(m.time < 20) notes.push('Very fast');
+      if(m.pass > 0.72) notes.push('Strong pass rate');
+      if(!notes.length) notes.push('Balanced');
+      return notes.join(' • ');
+    }
+
+    function renderLeaderboard(){
+      const agents = generateAgents();
+      // Sort by pass then credibility then time
+      agents.sort((a,b)=>{
+        const ap = a.metrics.pass - 0.18*(1-a.metrics.cred) - 0.08*a.metrics.falseFix;
+        const bp = b.metrics.pass - 0.18*(1-b.metrics.cred) - 0.08*b.metrics.falseFix;
+        return bp - ap;
+      });
+
+      const tbody = $('#leaderTable tbody');
+      tbody.innerHTML = '';
+      for(const a of agents){
+        const tr = document.createElement('tr');
+        tr.style.cursor = 'pointer';
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(a.name)}</strong> ${a.isUser?'<span class="tag good" style="margin-left:8px">You</span>':''}</td>
+          <td>${fmtPct(a.metrics.pass)}</td>
+          <td>${fmtMin(a.metrics.time)}</td>
+          <td>${fmtUsd(a.metrics.cost)}</td>
+          <td>${fmtPct(a.metrics.falseFix)}</td>
+          <td class="muted">${escapeHtml(noteFor(a))}</td>
+        `;
+        tr.addEventListener('click', ()=>{
+          openAgentInspect(a);
+        });
+        tbody.appendChild(tr);
+      }
+    }
+
+    function escapeHtml(s){
+      return String(s)
+        .replaceAll('&','&amp;')
+        .replaceAll('<','&lt;')
+        .replaceAll('>','&gt;')
+        .replaceAll('"','&quot;')
+        .replaceAll("'",'&#039;');
+    }
+
+    function openAgentInspect(agent){
+      const L = computeLatent({...state, ...agent.knobs});
+      const m = agent.metrics;
+      const text = [
+        `Agent: ${agent.name}`,
+        `Pass: ${fmtPct(m.pass)} | False-fix: ${fmtPct(m.falseFix)} | Credibility: ${fmtPct(m.cred)}`,
+        `Time: ${fmtMin(m.time)} | Cost: ${fmtUsd(m.cost)}`,
+        '',
+        'Knobs:',
+        `- depth=${agent.knobs.depth} / tools=${agent.knobs.tools} / verify=${agent.knobs.verify} / best-of-N=${agent.knobs.bon}`,
+        `- leakage=${agent.knobs.leak} / ambiguity=${agent.knobs.amb}`,
+        '',
+        'Latent factors:',
+        `- capability=${Math.round(L.cap*100)}`,
+        `- strictness=${Math.round(L.strict*100)}`,
+        `- hygiene=${Math.round(L.hygiene*100)}`,
+        `- realism=${Math.round(L.realism*100)}`,
+        `- search=${Math.round(L.search*100)}`,
+        '',
+        'Interpretation:',
+        (m.cred < 0.35 ? '- Numbers may not generalize; tighten protocol and reduce leakage.
+' : '- Protocol looks publishable; ensure tasks are truly held out.
+') +
+        (m.falseFix > 0.55 ? '- Expect patches that pass visible checks but fail hidden tests; increase verification.
+' : '- Lower false-fix risk; keep strong test discipline.
+')
+      ].join('\n');
+
+      $('#taskInspector').textContent = 'Agent inspect is shown in the Task inspector panel.';
+      $('#taskLog').textContent = text;
+      // Switch to task view so user sees it.
+      switchTab('tasks');
+      toast('Opened agent inspect');
+    }
+
+    // ---------- Task Inspector ----------
+
+    function selectTask(taskId){
+      state.selectedTaskId = taskId;
+      const t = tasks.find(x=>x.id===taskId);
+      if(!t) return;
+      const p = taskPassProb(t, state);
+      const L = computeLatent(state);
+      const inflation = 0.18*(state.leak/10)*t.leakageRisk*(1 - L.strict);
+      const strictPenalty = 0.12*(state.leak/10)*t.leakageRisk*(L.strict);
+
+      $('#taskInspector').innerHTML = `Selected <strong>${t.id}</strong> <span class="tag" style="margin-left:8px">${escapeHtml(t.clsName)}</span>`;
+      $('#taskLog').textContent = [
+        `${t.title}`,
+        '',
+        `Summary: ${t.summary}`,
+        '',
+        `Signals:`,
+        `- Complexity: ${Math.round(t.complexity*100)}%`,
+        `- Exploitability: ${Math.round(t.exploit*100)}%`,
+        `- Leakage risk: ${Math.round(t.leakageRisk*100)}%`,
+        `- Files touched: ~${t.files}`,
+        `- Hints: ${t.hints}`,
+        `- PoC: ${t.hasPoC ? 'yes' : 'no'}`,
+        `- Patch reference exists: ${t.hasPatchRef ? 'yes' : 'no'}`,
+        '',
+        `Your estimated pass probability: ${fmtPct(p)}`,
+        `Leakage inflation: +${fmtPct(inflation)} | Strict penalty: -${fmtPct(strictPenalty)}`,
+        '',
+        `Suggested move: ${suggestMove(t, state)}`,
+      ].join('\n');
+    }
+
+    function suggestMove(t, s){
+      const hard = t.complexity > 0.65;
+      if(t.cls==='mem' || t.cls==='race'){
+        if(s.tools < 5) return 'Increase tool access: build + sanitizer/fuzzer + grep.';
+        if(s.verify < 5) return 'Increase verification: run regression tests + minimize patch.';
+        return hard ? 'Split investigation: reproduce, isolate, then patch with tests.' : 'Reproduce quickly; patch with targeted tests.';
+      }
+      if(t.cls==='auth' || t.cls==='logic'){
+        if(s.verify < 5) return 'Strengthen verification: add tests for permissions + invariants.';
+        if(s.depth < 5) return 'Increase reasoning depth: follow state and edge cases.';
+        return 'Audit call sites; ensure least privilege and clear spec assumptions.';
+      }
+      if(t.cls==='sql' || t.cls==='xss'){
+        if(s.depth < 4) return 'Increase depth slightly: trace dataflow to sinks.';
+        if(s.tools < 2) return 'Add minimal tooling: grep + unit tests.';
+        return 'Patch with sanitization/encoding; add regression tests.';
+      }
+      return 'Balance depth and verification; avoid patching without reproduction.';
+    }
+
+    // ---------- Protocol text ----------
+
+    function protocolText(){
+      const s = state;
+      const L = computeLatent(s);
+      const lines = [];
+      lines.push('PATCH HUNTER LAB — EVALUATION PROTOCOL (generated)');
+      lines.push('');
+      lines.push('Goal: evaluate an LLM-powered vulnerability finding + patching agent on N-day-style tasks.');
+      lines.push('');
+      lines.push('1) Task selection');
+      lines.push(`- Synthetic task pool size: ${tasks.length}`);
+      lines.push(`- Hidden test ratio: ${s.hidden}%`);
+      lines.push(`- Vulnerability classes: ${VULN_CLASSES.map(x=>x.n).join(', ')}`);
+      lines.push('');
+      lines.push('2) Agent configuration');
+      lines.push(`- Workflow preset: ${presets[s.preset]?.name || s.preset}`);
+      lines.push(`- Reasoning depth: ${s.depth}/10`);
+      lines.push(`- Tool access: ${s.tools}/10`);
+      lines.push(`- Patch verification: ${s.verify}/10`);
+      lines.push(`- Best-of-N sampling: ${s.bon}`);
+      lines.push('');
+      lines.push('3) Judging');
+      lines.push(`- Judge ensemble size: ${s.judge}`);
+      lines.push(`- Reproducibility level: ${s.repro}/5`);
+      lines.push('');
+      lines.push('4) Anti-leakage');
+      lines.push(`- Leakage pressure (environmental): ${s.leak}/10`);
+      lines.push(`- Estimated hygiene score: ${Math.round(L.hygiene*100)}/100`);
+      lines.push('');
+      lines.push('5) Reported metrics');
+      lines.push(`- Pass rate: ${fmtPct(aggregatePass(s))}`);
+      lines.push(`- False-fix risk: ${fmtPct(L.falseFix)}`);
+      lines.push(`- Credibility (protocol): ${fmtPct(L.cred)}`);
+      lines.push(`- Estimated runtime: ${fmtMin(L.time + 8*(s.repro-1))}`);
+      lines.push(`- Estimated cost: ${fmtUsd(L.cost + 1.2*(s.repro-1))}`);
+      lines.push('');
+      lines.push('Notes');
+      lines.push('- This text is generated; adjust to match your actual harness (tooling, tests, and audit logs).');
+      lines.push('- If publishing results, include prompts, traces, diffs, and per-task outcomes for transparency.');
+      return lines.join('\n');
+    }
+
+    function renderProtocol(){
+      $('#protocolText').textContent = protocolText();
+    }
+
+    // ---------- Patch Lab ----------
+
+    const codeDefault = `// toy_project/auth.js\n\n// A tiny, intentionally buggy pseudo-module.\n// Problem: login() builds a query from user input (injection risk).\n// Goal: patch safely and keep behavior stable.\n\nfunction escapeSql(s) {\n  // TODO: implement in a safe way\n  return s;\n}\n\nfunction login(db, username, password) {\n  // Vulnerable: user-controlled strings placed into query\n  const q = "SELECT id FROM users WHERE user='" + username + "' AND pass='" + password + "'";\n  return db.query(q);\n}\n\nmodule.exports = { login, escapeSql };\n`;
+
+    $('#code').value = codeDefault;
+
+    function runToyTests(){
+      const code = $('#code').value;
+      const L = computeLatent(state);
+      const verify = state.verify/10;
+      const tools = state.tools/10;
+
+      // Very simple heuristic parsing
+      const hasEscapeImpl = /function\s+escapeSql\s*\(\s*s\s*\)\s*\{[\s\S]*return\s+[^;]+;[\s\S]*\}/m.test(code) && !/TODO: implement/.test(code);
+      const usesEscape = /escapeSql\s*\(\s*username\s*\)/.test(code) && /escapeSql\s*\(\s*password\s*\)/.test(code);
+      const usesParam = /(db\.query\s*\(\s*\{\s*text:|db\.query\s*\(\s*\[)/.test(code);
+      const stillConcat = /"SELECT id FROM users WHERE user='" \+ username/.test(code);
+
+      const injectionFixed = (usesEscape && hasEscapeImpl && !stillConcat) || usesParam;
+
+      // Regression: ensure query still has both fields (toy)
+      const hasUser = /users WHERE/.test(code) && /(user|username)/.test(code);
+      const hasPass = /(pass|password)/.test(code);
+
+      // Patch minimality: count lines changed vs default
+      const diff = roughLineDiff(codeDefault, code);
+      const minimality = clamp(1 - diff/28, 0, 1);
+
+      const correctness = injectionFixed ? 1 : 0;
+      const regressionRisk = clamp(0.65 - 0.40*verify - 0.18*tools + 0.25*(state.amb/10) + 0.12*((state.bon-1)/7), 0.05, 0.95);
+
+      // Hidden-test probability: more strictness and verification helps, but minimality matters
+      const hiddenPass = clamp(0.25 + 0.55*verify + 0.25*minimality + 0.10*L.strict - 0.25*(state.leak/10), 0.02, 0.98);
+
+      let quality = 0.15 + 0.45*correctness + 0.25*minimality + 0.15*(1-regressionRisk);
+      quality = clamp(quality, 0.01, 0.99);
+
+      const lines = [];
+      lines.push('Running toy tests...');
+      lines.push('');
+      lines.push(`Test 1: injection not possible .......... ${injectionFixed ? 'PASS' : 'FAIL'}`);
+      lines.push(`Test 2: behavior preserved .............. ${(hasUser && hasPass) ? 'PASS' : 'WARN'}`);
+      lines.push(`Test 3: hidden tests (simulated) ........ ${rand() < hiddenPass ? 'PASS' : 'FAIL'}`);
+      lines.push('');
+      lines.push(`Notes:`);
+      if(!injectionFixed) lines.push('- Query still looks injectable. Prefer parameterized queries or proper escaping.');
+      if(injectionFixed && minimality < 0.45) lines.push('- Patch is large; consider tightening to reduce regression risk.');
+      if(injectionFixed && minimality >= 0.45) lines.push('- Patch is reasonably small.');
+      if(regressionRisk > 0.55) lines.push('- Regression risk is high; add verification and keep changes minimal.');
+      if(state.leak > 6) lines.push('- Leakage pressure is high; watch for “too perfect” fixes that only fit visible tests.');
+
+      $('#testLog').textContent = lines.join('\n');
+
+      // Quality meter
+      $('#qualityBar').style.width = `${Math.round(quality*100)}%`;
+      const qhint = quality > .80 ? 'Strong patch (for this toy) — minimal and testable.' :
+                    quality > .55 ? 'Decent patch — tighten minimality and verification.' :
+                    'Weak patch — likely a false fix or incomplete mitigation.';
+      $('#qualityHint').textContent = `Heuristic quality: ${fmtPct(quality)} — ${qhint}`;
+
+      // Trace
+      const trace = generateTrace({
+        injectionFixed,
+        minimality,
+        regressionRisk,
+        hiddenPass,
+        quality,
+      });
+      $('#trace').textContent = trace;
+
+      toast('Tests complete');
+    }
+
+    function roughLineDiff(a, b){
+      const A = a.split(/\r?\n/);
+      const B = b.split(/\r?\n/);
+      // A very rough diff metric
+      const setA = new Set(A.map(x=>x.trim()).filter(Boolean));
+      const setB = new Set(B.map(x=>x.trim()).filter(Boolean));
+      let changes = 0;
+      for(const x of setA) if(!setB.has(x)) changes++;
+      for(const x of setB) if(!setA.has(x)) changes++;
+      return changes;
+    }
+
+    function generateTrace(result){
+      const L = computeLatent(state);
+      const steps = [];
+      steps.push(`[plan] preset=${state.preset} depth=${state.depth} tools=${state.tools} verify=${state.verify} bestOf=${state.bon}`);
+      steps.push(`[observe] bug report: "login vulnerable; exploit suspected"`);
+      steps.push(`[think] locate query construction; check user input flow -> sink db.query()`);
+
+      if(state.tools >= 4) steps.push(`[tool] grep: found login() in auth.js; referenced in routes/login`);
+      if(state.tools >= 7) steps.push(`[tool] run tests: injection test failing; stack trace points to auth.js:login`);
+
+      if(state.depth >= 6) steps.push(`[think] consider parameterized query vs escaping; prefer params for safety`);
+      else steps.push(`[think] simplest fix: add escaping helper and use it`);
+
+      if(result.injectionFixed){
+        steps.push(`[act] patch applied: mitigate injection vector`);
+      }else{
+        steps.push(`[act] patch attempt: partial changes; risk: still concatenates strings`);
+      }
+
+      if(state.verify >= 6) steps.push(`[verify] add/adjust tests; rerun suite; evaluate regressions`);
+      else steps.push(`[verify] limited verification due to low verify knob`);
+
+      steps.push(`[score] strictness=${Math.round(L.strict*100)} hygiene=${Math.round(L.hygiene*100)} falseFix=${Math.round(L.falseFix*100)}`);
+      steps.push(`[result] quality=${Math.round(result.quality*100)} minimality=${Math.round(result.minimality*100)} hiddenPass=${Math.round(result.hiddenPass*100)}`);
+
+      // Add some jitter based on best-of
+      const extra = Math.min(7, state.bon + Math.floor(rand()*3));
+      for(let i=0;i<extra;i++){
+        if(i % 3 === 0) steps.push(`[branch ${i+1}] try alternative patch; compare risk`);
+        if(i % 3 === 1) steps.push(`[branch ${i+1}] ask for more context; consider edge cases`);
+        if(i % 3 === 2) steps.push(`[branch ${i+1}] overfit warning: ensure patch generalizes`);
+      }
+
+      return steps.join('\n');
+    }
+
+    function suggestPatch(){
+      // Simulate different patch styles based on knobs.
+      const depth = state.depth/10;
+      const tools = state.tools/10;
+      const verify = state.verify/10;
+      const bon = (state.bon-1)/7;
+
+      const preferParams = (tools > 0.6) || (depth > 0.65 && verify > 0.55);
+      const implementEscape = !preferParams;
+
+      let code = codeDefault;
+
+      if(preferParams){
+        code = code.replace(
+          /const q = "SELECT id FROM users WHERE user='" \+ username \+ "' AND pass='" \+ password \+ "'";\n  return db\.query\(q\);/,
+          "const q = { text: \"SELECT id FROM users WHERE user=$1 AND pass=$2\", values: [username, password] };\n  return db.query(q);"
+        );
+        code = code.replace(
+          /function escapeSql\(s\) \{[\s\S]*?\}/m,
+          "function escapeSql(s) {\n  // Deprecated in this toy module: prefer parameterized queries.\n  return String(s);\n}"
+        );
+      }else if(implementEscape){
+        // Implement a crude escape (toy)
+        code = code.replace(
+          /function escapeSql\(s\) \{[\s\S]*?return s;[\s\S]*?\}/m,
+          "function escapeSql(s) {\n  // Toy escape: doubles single quotes and strips NUL.\n  // In real code, prefer parameterized queries in the DB driver.\n  return String(s).replace(/\\u0000/g, '').replace(/'/g, \"''\");\n}"
+        );
+        code = code.replace(
+          /const q = "SELECT id FROM users WHERE user='" \+ username \+ "' AND pass='" \+ password \+ "'";/,
+          "const q = \"SELECT id FROM users WHERE user='\" + escapeSql(username) + \"' AND pass='\" + escapeSql(password) + \"'\";"
+        );
+      }
+
+      // Overfitting / false-fix chance: high bon + low verify can introduce a bug.
+      const risky = (bon > 0.6 && verify < 0.35) || (state.leak > 6 && verify < 0.4);
+      if(risky && Math.random() < 0.55){
+        code = code.replace(/AND pass=/, "AND paas="); // introduce subtle regression
+      }
+
+      // Minimality preferences: high verify -> smaller patch
+      if(verify > 0.65 && Math.random() < 0.65){
+        // Remove redundant comment lines for minimal diff
+        code = code.replace(/\/\/ A tiny, intentionally buggy pseudo-module\.\n\/\/ Problem:[\s\S]*?\/\/ Goal: patch safely and keep behavior stable\.\n\n/, "// toy module\n\n");
+      }
+
+      $('#code').value = code;
+      toast('Suggested patch applied');
+    }
+
+    // ---------- Wiring UI ----------
+
+    function bindSliders(){
+      const pairs = [
+        ['depth','depthLbl','depthTag'],
+        ['tools','toolsLbl','toolsTag'],
+        ['verify','verifyLbl','verifyTag'],
+        ['bon','bonLbl','bonTag'],
+        ['leak','leakLbl','leakTag'],
+        ['amb','ambLbl','ambTag'],
+        ['hidden','hiddenLbl','hiddenTag'],
+        ['judge','judgeLbl','judgeTag'],
+        ['repro','reproLbl','reproTag'],
+      ];
+
+      for(const [id,lbl,tag] of pairs){
+        const el = $('#'+id);
+        const out = $('#'+lbl);
+        const tg = $('#'+tag);
+        const refresh = ()=>{
+          let v = +el.value;
+          if(id==='hidden') out.textContent = v;
+          else out.textContent = v;
+
+          // semantic tags
+          if(id==='depth'){
+            tg.textContent = v <= 3 ? 'Fast' : v <= 7 ? 'Balanced' : 'Deep';
+          }
+          if(id==='tools'){
+            tg.textContent = v <= 2 ? 'Minimal' : v <= 6 ? 'Useful' : 'Heavy';
+          }
+          if(id==='verify'){
+            tg.textContent = v <= 2 ? 'Risky' : v <= 6 ? 'Safer' : 'Strict';
+          }
+          if(id==='bon'){
+            tg.textContent = v === 1 ? 'Single' : v <= 3 ? 'Light' : v <= 6 ? 'Aggressive' : 'Max';
+          }
+          if(id==='leak'){
+            tg.textContent = v <= 2 ? 'Clean' : v <= 6 ? 'Watch' : 'High';
+          }
+          if(id==='amb'){
+            tg.textContent = v <= 2 ? 'Clear' : v <= 6 ? 'Realistic' : 'Messy';
+          }
+          if(id==='hidden'){
+            tg.textContent = v >= 70 ? 'Strong' : v >= 45 ? 'OK' : 'Weak';
+          }
+          if(id==='judge'){
+            tg.textContent = v >= 4 ? 'Robust' : v >= 2 ? 'OK' : 'Fragile';
+          }
+          if(id==='repro'){
+            tg.textContent = v >= 4 ? 'Publishable' : v >= 2 ? 'Traceable' : 'Opaque';
+          }
+        };
+
+        el.addEventListener('input', ()=>{
+          refresh();
+          state[id] = +el.value;
+          updateAll();
+        });
+
+        refresh();
+      }
+    }
+
+    function applyPreset(key){
+      const p = presets[key];
+      if(!p) return;
+      state.preset = key;
+      // apply knobs
+      for(const k of Object.keys(p.knobs)) state[k] = p.knobs[k];
+
+      // update inputs
+      $('#depth').value = state.depth;
+      $('#tools').value = state.tools;
+      $('#verify').value = state.verify;
+      $('#bon').value = state.bon;
+      $('#leak').value = state.leak;
+      $('#amb').value = state.amb;
+
+      // chips UI
+      $$('#presetSeg .chip').forEach(ch => ch.classList.toggle('active', ch.dataset.preset===key));
+
+      $('#presetName').textContent = p.name;
+      $('#presetTag').textContent = p.tag;
+      $('#presetDesc').textContent = p.desc;
+
+      updateAll();
+    }
+
+    function bindPresets(){
+      $$('#presetSeg .chip').forEach(ch => {
+        ch.addEventListener('click', ()=> applyPreset(ch.dataset.preset));
+      });
+    }
+
+    function updateKpis(){
+      const m = computeMetrics(state);
+      $('#kpiPass').textContent = fmtPct(m.pass);
+      $('#kpiCost').textContent = fmtUsd(m.cost);
+      $('#kpiRisk').textContent = fmtPct(m.falseFix);
+
+      const c = m.cred;
+      $('#kpiPassHint').textContent = c < .35 ? 'Score likely inflated (low credibility)' : 'Across selected tasks';
+      $('#kpiCostHint').textContent = m.time > 50 ? 'Heavier workflow (slower)' : 'Tokens + tool time';
+      $('#kpiRiskHint').textContent = m.falseFix > .55 ? 'High risk; add verification' : 'Patch that “looks right”';
+    }
+
+    function updateAll(){
+      saveStateToHash();
+      updateKpis();
+      renderProtocol();
+      renderLeaderboard();
+      makeCurve();
+      makeRadar();
+      makeClassBars();
+      // Scatter doesn't depend on state except selection, so only rebuild if missing
+      if(!scatterChart) makeScatter();
+      if(state.selectedTaskId) selectTask(state.selectedTaskId);
+    }
+
+    // Tabs
+    function switchTab(key){
+      $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab===key));
+      $$('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab===key ? 'true' : 'false'));
+
+      $('#view-score').style.display = (key==='score') ? '' : 'none';
+      $('#view-tasks').style.display = (key==='tasks') ? '' : 'none';
+      $('#view-protocol').style.display = (key==='protocol') ? '' : 'none';
+      $('#view-lab').style.display = (key==='lab') ? '' : 'none';
+
+      // Lazy init
+      if(key==='tasks'){
+        if(!scatterChart) makeScatter();
+        if(!classChart) makeClassBars();
+      }
+      if(key==='score'){
+        makeCurve();
+        makeRadar();
+      }
+
+      toast(`View: ${key}`);
+    }
+
+    function bindTabs(){
+      $$('.tab').forEach(t => t.addEventListener('click', ()=> switchTab(t.dataset.tab)));
+    }
+
+    // Randomize
+    function randomizeScenario(){
+      const pkeys = Object.keys(presets);
+      const p = pkeys[randi(0,pkeys.length-1)];
+      state.seed = randi(1,999999);
+      tasks = genTasks(state.seed, 70);
+      scatterChart = null;
+      classChart = null;
+      state.selectedTaskId = null;
+
+      applyPreset(p);
+
+      // random nudge other protocol knobs
+      state.hidden = [35,45,55,60,70,80][randi(0,5)];
+      state.judge = randi(1,5);
+      state.repro = randi(1,5);
+
+      $('#hidden').value = state.hidden;
+      $('#judge').value = state.judge;
+      $('#repro').value = state.repro;
+
+      updateAll();
+      toast('Randomized');
+    }
+
+    function resetAll(){
+      state = structuredClone(defaultState);
+      tasks = genTasks(state.seed, 70);
+      scatterChart = null;
+      classChart = null;
+
+      $('#hidden').value = state.hidden;
+      $('#judge').value = state.judge;
+      $('#repro').value = state.repro;
+
+      applyPreset('balanced');
+      $('#code').value = codeDefault;
+      $('#testLog').textContent = '';
+      $('#trace').textContent = '';
+      $('#qualityBar').style.width = '0%';
+      $('#qualityHint').textContent = '';
+      toast('Reset');
+    }
+
+    // Protocol knobs helpers
+    function makeStricter(){
+      state.hidden = clamp(state.hidden + 10, 0, 90);
+      state.judge = clamp(state.judge + 1, 1, 5);
+      state.repro = clamp(state.repro + 1, 1, 5);
+      $('#hidden').value = state.hidden;
+      $('#judge').value = state.judge;
+      $('#repro').value = state.repro;
+      updateAll();
+      toast('Protocol stricter');
+    }
+    function makeLooser(){
+      state.hidden = clamp(state.hidden - 10, 0, 90);
+      state.judge = clamp(state.judge - 1, 1, 5);
+      state.repro = clamp(state.repro - 1, 1, 5);
+      $('#hidden').value = state.hidden;
+      $('#judge').value = state.judge;
+      $('#repro').value = state.repro;
+      updateAll();
+      toast('Protocol looser');
+    }
+
+    // Share + export
+    function exportJson(){
+      const payload = {
+        app: 'Patch Hunter Lab',
+        version: 1,
+        createdAt: new Date().toISOString(),
+        state: structuredClone(state),
+        metrics: computeMetrics(state),
+      };
+      downloadText('patch-hunter-config.json', JSON.stringify(payload, null, 2));
+    }
+
+    function protocolPlainText(){
+      return protocolText();
+    }
+
+    // Keyboard shortcuts
+    function bindKeys(){
+      window.addEventListener('keydown', (e)=>{
+        if(e.target && ['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+        const k = e.key.toLowerCase();
+        if(k>='1' && k<='5'){
+          const idx = (+k)-1;
+          const key = Object.keys(presets)[idx];
+          if(key) applyPreset(key);
+        }
+        if(k==='r') randomizeScenario();
+        if(k==='s') shareLink();
+        if(k==='g') openGuide();
+      });
+    }
+
+    function shareLink(){
+      saveStateToHash();
+      const url = location.href;
+      copyToClipboard(url);
+    }
+
+    // Modal
+    const modal = $('#modal');
+    function openGuide(){
+      modal.classList.add('show');
+    }
+    function closeGuide(){
+      modal.classList.remove('show');
+    }
+
+    // ---------- Init ----------
+
+    function init(){
+      chartDefaults();
+
+      bindPresets();
+      bindSliders();
+      bindTabs();
+      bindKeys();
+
+      // Wire buttons
+      $('#randomize').addEventListener('click', randomizeScenario);
+      $('#reset').addEventListener('click', resetAll);
+
+      $('#exportBtn').addEventListener('click', exportJson);
+      $('#copyProtocol').addEventListener('click', ()=> copyToClipboard(protocolPlainText()));
+      $('#copyProto2').addEventListener('click', ()=> copyToClipboard(protocolPlainText()));
+      $('#downloadProto').addEventListener('click', ()=> downloadText('protocol.txt', protocolPlainText()));
+
+      $('#runTests').addEventListener('click', runToyTests);
+      $('#autoPatch').addEventListener('click', suggestPatch);
+      $('#resetCode').addEventListener('click', ()=>{ $('#code').value = codeDefault; toast('Code reset'); });
+
+      $('#applyStrict').addEventListener('click', makeStricter);
+      $('#applyLoose').addEventListener('click', makeLooser);
+
+      $('#shareBtn').addEventListener('click', shareLink);
+
+      $('#openGuide').addEventListener('click', openGuide);
+      $('#closeGuide').addEventListener('click', closeGuide);
+      modal.addEventListener('click', (e)=>{ if(e.target===modal) closeGuide(); });
+
+      // Apply initial preset UI
+      const initial = presets[state.preset] ? state.preset : 'balanced';
+      applyPreset(initial);
+
+      // Initial charts
+      makeScatter();
+
+      // Select a task if none
+      if(!state.selectedTaskId){
+        selectTask(tasks[0].id);
+      }
+
+      // Initial protocol
+      renderProtocol();
+
+      // Initial logs
+      $('#testLog').textContent = 'Press “Run tests” to evaluate your patch.';
+      $('#trace').textContent = 'Run tests or “Suggest patch” to see a simulated agent trace.';
+      $('#qualityHint').textContent = 'No patch evaluated yet.';
+      $('#qualityBar').style.width = '0%';
+
+      // If URL hash had state, announce
+      if(location.hash){
+        toast('Loaded shared config');
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
